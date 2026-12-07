@@ -15,7 +15,7 @@ keywords = ["incremental", "parsing", "tree-sitter", "vbnet", "visual-basic"]
 license.text = "MIT"
 name = "tree-sitter-vbnet"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.14"
 version = "1.0.0"
 
 [project.urls]
