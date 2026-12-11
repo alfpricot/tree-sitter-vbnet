@@ -28,7 +28,8 @@
 #                      skips the grammar and Node binding jobs, and the Windows
 #                      binding leg runs only for changes it can see
 #                      differently. The aggregate job accepts exactly those
-#                      skips.
+#                      skips. A draft pull request skips both build jobs, and
+#                      the aggregate fails it until it is marked ready.
 #
 #                      workflow_dispatch lets a maintainer run the checks by
 #                      hand on any branch.
@@ -251,17 +252,29 @@ jobs:
       - name: Cargo build & test
         run: cargo test
 
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # The declared floor (requires-python) and the newest release.
+          python-version: |
+            3.11
+            3.15
+
       - name: Test the Python binding
         # Built from a copy: the build writes into `build/`, which would end up
         # beside the checkout's own files.
         run: |
+          set -euo pipefail
           copy="$RUNNER_TEMP/python-binding"
           mkdir "$copy"
           git archive HEAD | tar -x -C "$copy"
           cd "$copy"
-          python3 -m venv .venv
-          .venv/bin/pip install --disable-pip-version-check --quiet ".[core]" "pytest~=9.2.0"
-          .venv/bin/python -m pytest bindings/python/tests
+          for python in python3.11 python3.15; do
+            rm -rf build .venv
+            "$python" -m venv .venv
+            .venv/bin/pip install --disable-pip-version-check --quiet ".[core]" "pytest~=9.2.0"
+            .venv/bin/python -m pytest bindings/python/tests
+          done
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
