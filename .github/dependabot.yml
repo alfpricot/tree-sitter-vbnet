@@ -143,9 +143,14 @@ updates:
       time: "09:30"
       timezone: America/New_York
     open-pull-requests-limit: 2
+    versioning-strategy: increase-if-necessary
     rebase-strategy: auto
     cooldown:
       default-days: 4
+    # The Python extra's floor follows the generated parser's ABI, so it is
+    # raised by hand.
+    ignore:
+      - dependency-name: tree-sitter
     commit-message:
       prefix: chore
       include: scope
