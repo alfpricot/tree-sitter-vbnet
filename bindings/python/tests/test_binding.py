@@ -1,22 +1,28 @@
 from pathlib import Path
-from unittest import TestCase
 
-import tree_sitter_vbnet
+import pytest
 from tree_sitter import Language, Parser, Query
 
-FIXTURE = Path(__file__).parents[3] / "test" / "fixtures" / "winforms-form.vb"
+import tree_sitter_vb_net
+
+ROOT = Path(__file__).resolve().parents[3]
+LANGUAGE = Language(tree_sitter_vb_net.language())
 
 
-class TestLanguage(TestCase):
-    def test_parses_a_fixture_without_errors(self):
-        parser = Parser(Language(tree_sitter_vbnet.language()))
-        tree = parser.parse(FIXTURE.read_bytes())
-        self.assertEqual(tree.root_node.type, "source_file")
-        self.assertFalse(tree.root_node.has_error)
+def test_parses_a_fixture():
+    source = (ROOT / "test" / "fixtures" / "winforms-form.vb").read_bytes()
+    tree = Parser(LANGUAGE).parse(source)
+    assert tree.root_node.type == "source_file"
+    assert not tree.root_node.has_error
 
-    def test_queries_compile(self):
-        language = Language(tree_sitter_vbnet.language())
-        for name in tree_sitter_vbnet.__all__:
-            if name != "language":
-                with self.subTest(name):
-                    Query(language, getattr(tree_sitter_vbnet, name))
+
+@pytest.mark.parametrize("name", [n for n in tree_sitter_vb_net.__all__ if n.endswith("_QUERY")])
+def test_every_exported_query_compiles(name):
+    Query(LANGUAGE, getattr(tree_sitter_vb_net, name))
+
+
+# The same four queries the Node binding and the Rust crate export by name;
+# indents.scm and injections.scm ship as files only.
+def test_exports_the_named_queries():
+    exported = {n for n in tree_sitter_vb_net.__all__ if n.endswith("_QUERY")}
+    assert exported == {"HIGHLIGHTS_QUERY", "LOCALS_QUERY", "TAGS_QUERY", "FOLDS_QUERY"}

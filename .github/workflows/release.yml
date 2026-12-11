@@ -9,20 +9,24 @@
 #  Purpose             Publishes the crate to crates.io and the npm package
 #                      to the public npm registry and to GitHub Packages for
 #                      the given tag, then creates the corresponding GitHub
-#                      Release. The tag must point at a commit on main whose
-#                      Cargo.toml, package.json, and tree-sitter.json
+#                      Release. The Python distributions (an abi3 wheel per
+#                      platform and an sdist) are built for every tag that
+#                      has pyproject.toml, but PyPI publishing is off unless
+#                      the repository variable PUBLISH_PYPI is `true`. The
+#                      tag must point at a commit on main whose Cargo.toml,
+#                      package.json, tree-sitter.json, and pyproject.toml
 #                      versions all match it; the release policy script
 #                      validates that before anything is published.
 #                      GitHub Packages requires an npm package name scoped to
 #                      the repository owner, so that job publishes under
 #                      @<owner>/tree-sitter-vbnet in its own short-lived
 #                      checkout only; the public npm package stays unscoped.
-#                      crates.io and the public npm registry use trusted
-#                      publishing: each job exchanges its OIDC token for a
-#                      short-lived publish token, so no registry token is
-#                      stored. Both jobs run in the publish environment,
+#                      crates.io, the public npm registry, and PyPI use
+#                      trusted publishing: each job exchanges its OIDC token
+#                      for a short-lived publish token, so no registry token
+#                      is stored. Those jobs run in the publish environment,
 #                      which admits only v* tags, so a manual dispatch has to
-#                      select the tag as its ref. Both registries match the
+#                      select the tag as its ref. Each registry matches the
 #                      publisher on this file's name and that environment, so
 #                      renaming either stops publishing until their settings
 #                      are updated.
@@ -41,12 +45,12 @@
 #                      re-dispatched by hand can predate it) and the report
 #                      from the newest successful Parse rate run that measured
 #                      a commit the release contains, when one still has its
-#                      artifact.
+#                      artifact. The GitHub Release does not wait for PyPI.
 #
-#                      A short resolve job validates the tag first, so the
-#                      prebuild and WASM jobs run beside the full re-verify
-#                      instead of after it. Every publish job still requires
-#                      that re-verify to pass.
+#                      The verify job resolves the tag with main's release
+#                      policy script, then checks out the tagged commit and
+#                      re-verifies it; every later job builds or publishes
+#                      that commit.
 #
 #                      The workflow_dispatch trigger exists because
 #                      gala-release.yml's release commit carries a skip-ci
@@ -87,13 +91,14 @@ permissions:
   contents: read
 
 jobs:
-  resolve:
-    name: Resolve the release tag
+  verify:
+    name: Verify before publishing
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     outputs:
       commit: ${{ steps.release.outputs.commit }}
       policy: ${{ steps.release.outputs.policy }}
+      python: ${{ steps.release.outputs.python }}
     env:
       TAG: ${{ inputs.tag || github.ref_name }}
     steps:
@@ -109,36 +114,16 @@ jobs:
           node-version: '26.x'
       - name: Resolve a release tag on main and check its version files
         id: release
-        run: node tools/release-policy.mjs resolve
-
-  verify:
-    name: Verify before publishing
-    needs: resolve
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
+        # main's package check is kept outside the checkout, where it does
+        # not show up in the package listing it validates.
+        run: |
+          node tools/release-policy.mjs resolve
+          cp tools/package-check.mjs "$RUNNER_TEMP/release-package-check.mjs"
       - name: Checkout the validated release commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          ref: ${{ steps.release.outputs.commit }}
           persist-credentials: false
-      - name: Checkout the package check from main
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.resolve.outputs.policy }}
-          path: .release-tools
-          sparse-checkout: tools/package-check.mjs
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-      - name: Move the package check out of the checkout
-        # Left in place it would show up in the package listing it validates.
-        run: |
-          cp .release-tools/tools/package-check.mjs "$RUNNER_TEMP/release-package-check.mjs"
-          rm -rf .release-tools
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '26.x'
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-27; installs the current stable Rust (action itself publishes no version tags)
       - name: Cache cargo registry and build artifacts
@@ -163,7 +148,7 @@ jobs:
 
   prebuild:
     name: Prebuild native addon (${{ matrix.os }})
-    needs: resolve
+    needs: verify
     strategy:
       fail-fast: false
       matrix:
@@ -176,7 +161,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -200,7 +185,7 @@ jobs:
 
   build-wasm:
     name: Build WASM
-    needs: resolve
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -211,7 +196,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -246,7 +231,7 @@ jobs:
     name: Publish to crates.io
     # The crate needs no prebuild, but publishing it alone would use up the
     # version on one registry while the npm publishes are blocked.
-    needs: [resolve, verify, prebuild]
+    needs: [verify, prebuild]
     environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -259,7 +244,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-27; installs the current stable Rust (action itself publishes no version tags)
@@ -292,7 +277,7 @@ jobs:
 
   publish-npm:
     name: Publish to npm
-    needs: [resolve, verify, prebuild]
+    needs: [verify, prebuild]
     # Every prebuild leg must succeed: a published version cannot be replaced,
     # so a rerun could never add the missing binaries to it.
     environment: publish
@@ -307,12 +292,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - name: Checkout release tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.policy }}
+          ref: ${{ needs.verify.outputs.policy }}
           path: .release-tools
           sparse-checkout: |
             tools/release-policy.mjs
@@ -337,7 +322,7 @@ jobs:
       - name: Check the package versions match the tag
         id: package
         env:
-          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
+          RELEASE_COMMIT: ${{ needs.verify.outputs.commit }}
         run: node .release-tools/tools/release-policy.mjs check-npm
       - name: Publish (skip if this version is already live)
         env:
@@ -353,7 +338,7 @@ jobs:
 
   publish-github-packages:
     name: Publish to GitHub Packages
-    needs: [resolve, verify, prebuild]
+    needs: [verify, prebuild]
     # Every prebuild leg must succeed: a published version cannot be replaced,
     # so a rerun could never add the missing binaries to it.
     runs-on: ubuntu-latest
@@ -370,12 +355,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - name: Checkout release tooling
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.policy }}
+          ref: ${{ needs.verify.outputs.policy }}
           path: .release-tools
           sparse-checkout: |
             tools/release-policy.mjs
@@ -413,9 +398,77 @@ jobs:
             npm publish --access public
           fi
 
+  python-dist:
+    name: Build Python distributions (${{ matrix.os }})
+    needs: verify
+    # The outputs come from main's policy script, which says whether the tag
+    # carries the Python bindings at all.
+    if: needs.verify.outputs.python == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
+      - name: Build and test the wheels
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        with:
+          output-dir: wheelhouse
+        env:
+          CIBW_ARCHS: auto64
+      - name: Set up Python
+        if: runner.os == 'Linux'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15'
+      - name: Build the source distribution
+        if: runner.os == 'Linux'
+        run: |
+          python -m pip install --disable-pip-version-check --quiet build
+          python -m build --sdist --outdir wheelhouse
+      - name: Upload the distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: python-dist-${{ matrix.os }}
+          path: wheelhouse/
+          if-no-files-found: error
+
+  # Publishes through the trusted publisher registered on PyPI for this
+  # repository, this workflow file, and the publish environment. Runs only while
+  # the repository variable PUBLISH_PYPI is `true`; set it to anything else to
+  # stop publishing to PyPI. The GitHub Release does not wait for this job.
+  publish-pypi:
+    name: Publish to PyPI
+    if: vars.PUBLISH_PYPI == 'true'
+    needs: [verify, python-dist]
+    environment: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: python-dist-*
+          path: dist
+          merge-multiple: true
+      - name: Publish (files already live are skipped)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
   github-release:
     name: Create GitHub Release
-    needs: [resolve, verify, publish-crate, publish-npm, publish-github-packages, build-wasm]
+    needs: [verify, publish-crate, publish-npm, publish-github-packages, build-wasm]
     # The release does not depend on the WASM build succeeding: a build-wasm
     # failure should not block release creation once every registry is live.
     # Only the three publish jobs are hard-required.
@@ -432,7 +485,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.resolve.outputs.commit }}
+          ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
       - name: Download the WASM build
         if: needs.build-wasm.result == 'success'
@@ -474,7 +527,7 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_COMMIT: ${{ needs.resolve.outputs.commit }}
+          RELEASE_COMMIT: ${{ needs.verify.outputs.commit }}
         run: |
           set -euo pipefail
           # The first report attached stays, so a rerun of this tag does not

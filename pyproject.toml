@@ -1,6 +1,6 @@
 [build-system]
 build-backend = "setuptools.build_meta"
-requires = ["setuptools>=84.2.1"]
+requires = ["setuptools>=77"]
 
 [project]
 authors = [{ name = "M. Reifschneider" }]
@@ -20,7 +20,7 @@ classifiers = [
 description = "Tree-sitter grammar for Visual Basic .NET"
 keywords = ["incremental", "parsing", "tree-sitter", "vbnet", "visual-basic"]
 license = "MIT"
-name = "tree-sitter-vbnet"
+name = "tree-sitter-vb-net"
 readme = "README.md"
 requires-python = ">=3.11"
 version = "1.0.0"
@@ -29,5 +29,10 @@ version = "1.0.0"
 Homepage = "https://github.com/alfpricot/tree-sitter-vbnet"
 
 [project.optional-dependencies]
-# The generated parser's ABI needs this release or newer.
-core = ["tree-sitter~=0.26"]
+core = ["tree-sitter~=0.25"]
+
+[tool.cibuildwheel]
+build = "cp311-*"
+build-frontend = "build"
+test-command = "pytest {project}/bindings/python/tests"
+test-requires = ["pytest", "tree-sitter~=0.25"]
