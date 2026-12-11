@@ -23,7 +23,8 @@
 #                      rulesets to require.
 #
 #                      On a pull request, a changes job decides what the
-#                      change needs (tools/ci-policy.mjs): a docs-only change,
+#                      change needs (the shared tree-sitter-tools `changes`
+#                      action): a docs-only change,
 #                      or a title or body edit of a head that already passed,
 #                      skips the grammar and binding jobs, and the Windows
 #                      binding leg runs only for changes it can see
@@ -104,9 +105,9 @@ jobs:
 
       - name: Decide which jobs the change needs
         id: paths
-        env:
-          PRIOR_VERIFIED: ${{ steps.prior.outputs.conclusion == 'success' }}
-        run: node tools/ci-policy.mjs changes
+        uses: alfpricot/tree-sitter-tools/actions/changes@v1
+        with:
+          prior-verified: ${{ steps.prior.outputs.conclusion == 'success' }}
 
   pr-title:
     name: PR title
@@ -149,21 +150,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Cache Gitleaks
-        id: cache-gitleaks
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.local/bin/gitleaks
-          key: gitleaks-${{ env.GITLEAKS_VERSION }}-linux-x64
-
       - name: Install Gitleaks
-        if: steps.cache-gitleaks.outputs.cache-hit != 'true'
-        uses: ./.github/actions/install-release-tool
+        uses: alfpricot/tree-sitter-tools/actions/install-checkers@v1
         with:
-          repo: gitleaks/gitleaks
-          tool: gitleaks
-          version: ${{ env.GITLEAKS_VERSION }}
-          asset: gitleaks_${{ env.GITLEAKS_VERSION }}_linux_x64.tar.gz
+          gitleaks-version: ${{ env.GITLEAKS_VERSION }}
+          actionlint: 'false'
 
       - name: Scan the working tree with Gitleaks
         run: $HOME/.local/bin/gitleaks detect --no-git --redact --source . --exit-code 1 --report-format json --report-path gitleaks-report.json
@@ -235,7 +226,7 @@ jobs:
       - name: Check Cargo.toml, package.json, tree-sitter.json, and pyproject.toml agree
         # gala refuses to plan a release when they disagree; failing here
         # catches the drift on the pull request instead of on main.
-        run: node tools/release-policy.mjs versions
+        uses: alfpricot/tree-sitter-tools/actions/versions@v1
 
       - name: Run corpus and highlight tests
         run: npx --no-install tree-sitter test
@@ -271,7 +262,7 @@ jobs:
       - name: Verify publishable package contents
         # The same crate and npm package checks release.yml runs before
         # publishing, so a packaging gap fails here first.
-        run: node tools/package-check.mjs
+        uses: alfpricot/tree-sitter-tools/actions/package-check@v1
 
       # Cargo resolves dev-dependencies even for `cargo check`, and the
       # `tree-sitter` one needs a newer compiler than the library does, so the
@@ -383,21 +374,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Cache actionlint
-        id: cache-actionlint
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.local/bin/actionlint
-          key: actionlint-linux-amd64-${{ env.ACTIONLINT_VERSION }}
-
       - name: Install actionlint
-        if: steps.cache-actionlint.outputs.cache-hit != 'true'
-        uses: ./.github/actions/install-release-tool
+        uses: alfpricot/tree-sitter-tools/actions/install-checkers@v1
         with:
-          repo: rhysd/actionlint
-          tool: actionlint
-          version: ${{ env.ACTIONLINT_VERSION }}
-          asset: actionlint_${{ env.ACTIONLINT_VERSION }}_linux_amd64.tar.gz
+          gitleaks: 'false'
+          actionlint-version: ${{ env.ACTIONLINT_VERSION }}
 
       - name: Run actionlint
         run: $HOME/.local/bin/actionlint -color -ignore 'SC[0-9]+:(info|style):'
@@ -447,7 +428,7 @@ jobs:
           node-version: '26.x'
 
       - name: Require every job to succeed or be a planned skip
-        env:
-          JOB_RESULTS: ${{ toJSON(needs) }}
-          IS_DRAFT: ${{ github.event.pull_request.draft || false }}
-        run: node tools/ci-policy.mjs verify
+        uses: alfpricot/tree-sitter-tools/actions/verify-result@v1
+        with:
+          needs: ${{ toJSON(needs) }}
+          is-draft: ${{ github.event.pull_request.draft || false }}
