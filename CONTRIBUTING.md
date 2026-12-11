@@ -1,6 +1,6 @@
 # Contributing to tree-sitter-vbnet
 
-A tree-sitter grammar for Visual Basic .NET, with Node and Rust bindings.
+A tree-sitter grammar for Visual Basic .NET, with Node, Rust, Python, and Go bindings.
 
 ## Before you start
 
@@ -18,7 +18,7 @@ cargo build
 
 You need Node.js 26 (`.nvmrc`), a C compiler, and Rust 1.90 or newer (the library itself builds on 1.85, but the `tree-sitter` crate its tests use does not). The exact tree-sitter CLI version is declared in `package.json` and resolved by `package-lock.json`; CI uses the same lockfile. `npm start` builds the WebAssembly parser and opens the tree-sitter playground.
 
-`npm run check` does not cover the Python and Go bindings; CI does. To run their tests, use Python 3.11 or newer in a virtual environment (`pip install ".[core]" pytest`, then `pytest bindings/python/tests`; CI installs from the sdist that `python -m build --sdist` writes, which also shows the archive carries every file the extension compiles from) and Go 1.26 or newer (`go test ./bindings/go`). Building the Python binding writes into `build/`, which the Node addon also uses, so rebuild the addon afterwards.
+`npm run check` does not cover the Python and Go bindings; CI does. To run the Python tests, use Python 3.11 or newer in a virtual environment: `pip install ".[core]" pytest`, then `pytest bindings/python/tests`. CI installs from the sdist that `python -m build --sdist` writes, which also shows the archive carries every file the extension compiles from. For Go, use Go 1.26 or newer and run `go test ./bindings/go`. Building the Python binding writes into `build/`, which the Node addon also uses, so rebuild the addon afterwards.
 
 The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`) is committed. Regenerate and commit its diff after every change under `grammar/` or to `grammar.js`. A failed generation leaves the prior parser in place, so confirm that generation succeeded before trusting a test run.
 
@@ -28,9 +28,13 @@ The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`)
 npm run check
 ```
 
-It regenerates the parser, then runs what CI runs: the snapshot and parser-budget checks, lint (including the type check), the format check, the tooling, corpus, highlight, fixture, Rust, and Node tests, the scanner warning compile and fuzzer, and the package check. It needs `gcc`. The package check rejects files Git does not track yet, so stage new files first. CI additionally fails if the regenerated parser differs from what is committed (`git diff --exit-code -- src/parser.c src/grammar.json src/node-types.json`), and checks that the library builds on the declared minimum Rust version.
+It regenerates the parser, then runs the snapshot and parser-budget checks, lint (including the type check), the format check, the version check, the tooling, corpus, highlight, fixture, Rust, and Node tests, the scanner warning compile and fuzzer, and the package check. It needs `gcc`. The package check rejects files Git does not track yet, so stage new files first.
 
-`test/corpus/` holds per-construct tree assertions; `npx --no-install tree-sitter test -u --show-fields` rewrites their expected trees after a deliberate change (review the diff). `test/highlight/` holds highlight assertions. `test/fixtures/*.vb` are whole files checked for `ERROR`, `MISSING`, and zero-width nodes (see [test/fixtures/README.md](test/fixtures/README.md)). `npm test` needs a full `npm ci` so the native addon is built; `npm ci` keeps an existing `build/` directory, so after a grammar or scanner change run `npx --no-install node-gyp rebuild` before `npm test` or `node tools/bench.mjs`, or they load the old parser. Use `npm run format` to apply formatting; the generated parser under `src/` is excluded.
+The version and package checks run from the local copies in `tools/`; CI runs the same checks from the shared tree-sitter-tools actions. CI also fails if the regenerated parser differs from what is committed (`git diff --exit-code -- src/parser.c src/grammar.json src/node-types.json`), and checks that the library builds on the declared minimum Rust version.
+
+`test/corpus/` holds per-construct tree assertions; `npx --no-install tree-sitter test -u --show-fields` rewrites their expected trees after a deliberate change (review the diff). `test/highlight/` holds highlight assertions. `test/fixtures/*.vb` are whole files checked for `ERROR`, `MISSING`, and zero-width nodes (see [test/fixtures/README.md](test/fixtures/README.md)).
+
+`npm test` needs a full `npm ci` so the native addon is built. `npm ci` keeps an existing `build/` directory, so after a grammar or scanner change run `npx --no-install node-gyp rebuild` before `npm test` or `node tools/bench.mjs`, or they load the old parser. Use `npm run format` to apply formatting; the generated parser under `src/` is excluded.
 
 ## Pull requests
 
@@ -45,4 +49,22 @@ It regenerates the parser, then runs what CI runs: the snapshot and parser-budge
 
 ## Releases
 
-Releases are cut by gala from the Conventional Commit history when `dev` is promoted to `main`; do not bump versions or edit `CHANGELOG.md` by hand. `feat` commits bump the minor version, `fix`, `perf`, `refactor` and `revert` bump the patch version, and a `!` suffix or `BREAKING CHANGE:` footer bumps the major version. The version lives in `Cargo.toml`, `package.json`, `tree-sitter.json`, and `pyproject.toml`, and a release bumps all of them and regenerates the parser in the release commit. The `Gala release` workflow runs in the `release` environment, which admits only `main`. It needs the `RELEASE_DEPLOY_KEY` secret in that environment, not as a repository secret, and a matching write deploy key that is a bypass actor on the `main` and `dev` rulesets and the `v*` tag ruleset. The `Release` workflow it dispatches publishes to crates.io, npm, and PyPI through trusted publishing, with no stored registry token, and to GitHub Packages with the workflow's own token. Each of crates.io and npm needs a trusted publisher in the package's settings for owner `alfpricot`, repository `tree-sitter-vbnet`, workflow `release.yml`, and environment `publish`; the npm publisher must also allow `npm publish`. PyPI publishes the `tree-sitter-vb-net` distribution (the name `tree-sitter-vbnet` there belongs to another project). Before its first upload, add a pending trusted publisher on PyPI for project `tree-sitter-vb-net` with the same owner, repository, workflow `release.yml`, and environment `publish`, then set the repository variable `PUBLISH_PYPI` to `true`; while it is anything else the Release workflow still builds and tests the wheels and sdist but skips the upload, and the GitHub Release does not wait for PyPI. A tag whose `pyproject.toml` has no `[tool.cibuildwheel]` section (every tag up to 1.0.0) predates the PyPI release, so those jobs skip for it. While `PUBLISH_PYPI` is `true`, no registry publishes unless the Python build succeeded too, so a version never reaches some registries and not others. The `publish` environment admits only `v*` tags, so rerun a failed publish from the tag (`gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z`), not from a branch. The `v*` tag ruleset restricts creating, updating, and deleting those tags to the deploy key. No crates.io or npm publish runs unless the Linux and Windows prebuild jobs both succeed.
+Releases are cut by gala from the Conventional Commit history when `dev` is promoted to `main`; do not bump versions or edit `CHANGELOG.md` by hand. `feat` commits bump the minor version, `fix`, `perf`, `refactor` and `revert` bump the patch version, and a `!` suffix or `BREAKING CHANGE:` footer bumps the major version. The version lives in `Cargo.toml`, `package.json`, `tree-sitter.json`, and `pyproject.toml`, and a release bumps all of them and regenerates the parser in the release commit.
+
+The `Gala release` workflow runs in the `release` environment, which admits only `main`. It needs the `RELEASE_DEPLOY_KEY` secret in that environment, not as a repository secret, and a matching write deploy key that is a bypass actor on the `main` and `dev` rulesets and the `v*` tag ruleset. The `v*` tag ruleset restricts creating, updating, and deleting those tags to the deploy key.
+
+The `Release` workflow it dispatches publishes to crates.io, npm, and PyPI through trusted publishing, with no stored registry token, and to GitHub Packages with the workflow's own token. Each of crates.io and npm needs a trusted publisher in the package's settings for owner `alfpricot`, repository `tree-sitter-vbnet`, workflow `release.yml`, and environment `publish`; the npm publisher must also allow `npm publish`.
+
+PyPI publishes the `tree-sitter-vb-net` distribution (the name `tree-sitter-vbnet` there belongs to another project). Before its first upload:
+
+1. Add a pending trusted publisher on PyPI for project `tree-sitter-vb-net` with the same owner, repository, workflow `release.yml`, and environment `publish`.
+2. Set the repository variable `PUBLISH_PYPI` to `true`.
+
+While the variable is anything else, the Release workflow still builds and tests the wheels and sdist but skips the upload, and the GitHub Release does not wait for PyPI. A tag whose `pyproject.toml` has no `[tool.cibuildwheel]` section (every tag up to 1.0.0) predates the PyPI release, so those jobs skip for it.
+
+Publishing stops short of a partial release:
+
+- No crates.io or npm publish runs unless the Linux and Windows prebuild jobs both succeed.
+- While `PUBLISH_PYPI` is `true`, no registry publishes unless the Python build succeeded too, so a version never reaches some registries and not others.
+
+The `publish` environment admits only `v*` tags, so rerun a failed publish from the tag (`gh workflow run release.yml --ref vX.Y.Z -f tag=vX.Y.Z`), not from a branch. A rerun uses that tag's own `release.yml`. The one in v0.2.0 still reads the `CARGO_REGISTRY_TOKEN` and `NPM_TOKEN` secrets; neither secret is set, so add them back before re-running that release.

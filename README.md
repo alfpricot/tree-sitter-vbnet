@@ -1,6 +1,6 @@
 # tree-sitter-vbnet
 
-[![Verify](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml) [![crates.io](https://img.shields.io/crates/v/tree-sitter-vbnet)](https://crates.io/crates/tree-sitter-vbnet) [![npm](https://img.shields.io/npm/v/tree-sitter-vbnet)](https://www.npmjs.com/package/tree-sitter-vbnet) [![PyPI](https://img.shields.io/pypi/v/tree-sitter-vb-net)](https://pypi.org/project/tree-sitter-vb-net/)
+[![Verify](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml/badge.svg?branch=dev)](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml) [![crates.io](https://img.shields.io/crates/v/tree-sitter-vbnet)](https://crates.io/crates/tree-sitter-vbnet) [![npm](https://img.shields.io/npm/v/tree-sitter-vbnet)](https://www.npmjs.com/package/tree-sitter-vbnet)
 
 A [tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for Visual Basic .NET (`.vb` files). It follows VB's line rules the way the compiler does: a line break ends a statement only where a statement can end, so implicit line continuation, blank lines, and comment lines anywhere in a block parse without special cases. Keywords match in any letter case and are reserved only where the language uses them, so `x.Select`, `Dim text As String`, and `formX = 1` are ordinary identifiers. A file the grammar cannot parse produces `ERROR` nodes, never a permissive best-effort tree.
 
@@ -13,7 +13,7 @@ pip install tree-sitter-vb-net
 go get github.com/alfpricot/tree-sitter-vbnet@latest
 ```
 
-The Python package is on [PyPI](https://pypi.org/project/tree-sitter-vb-net/) as `tree-sitter-vb-net` starting with the first release after 1.0.0, and it is imported as `tree_sitter_vb_net`; `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vb-net[core]"`), which adds a compatible one.
+The Python package is published to PyPI as `tree-sitter-vb-net` and imported as `tree_sitter_vb_net`. No release has uploaded it yet, so `pip install` finds it only after the first release that publishes to PyPI. `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vb-net[core]"`), which adds a compatible one.
 
 The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`) is committed, so consumers build the C parser without the tree-sitter CLI. `src/scanner.c` must be compiled with it: it decides which line breaks end a statement and scans comments, line continuations, preprocessor lines, and interpolated-string text. The C symbol is `tree_sitter_vbnet`.
 
@@ -76,9 +76,16 @@ defer tree.Close()
 - **Expressions**: VB's operator precedence, `TypeOf ... Is`, `Is`/`IsNot`/`Like`, `CType`/`DirectCast`/`TryCast` and the `CInt`-style conversions, `If(...)` with two or three arguments, `GetType`, `NameOf`, `AddressOf`, `Await`, object, array, anonymous-type, and collection creation, `?.` and `?(...)`, `!` dictionary access, the `.Name` form inside `With`, named and omitted arguments, tuples and tuple types, single-line and multi-line lambdas, interpolated strings with alignment and format, and every literal form (hex, octal, and binary integers with type suffixes, floating point, characters, dates, and doubled quotes).
 - **XML**: XML literals with attributes in either quote style, nested elements, text, `<%= ... %>` embedded expressions (including computed element and attribute names), comments, CDATA sections, processing instructions, and `</>`; document literals that open with `<?xml ...?>`; a comment, CDATA section, or processing instruction as an expression of its own; `Imports <xmlns:...>`; and the axis properties `x.<child>`, `x...<descendant>`, `x.@attribute`, and `x.@<attribute>`.
 - **Queries**: `From`, `Where`, `Select`, `Order By`, `Group ... By ... Into`, `Join ... On ... Equals`, `Group Join`, `Let`, `Distinct`, `Skip`/`Take` (with `While`), and `Aggregate`, on one line or split across lines.
-- **Comments and preprocessor lines**: `'`, typographic quotes, and `REM` comments wherever they occur, and every `#` directive (`#If`, `#Region`, `#Const`, ...) as a `preprocessor_directive` node, including outside a method. A branch under a condition that is literally `False` or `0` is skipped, as an `inactive_preprocessor_branch` node when it is not empty, and the first branch after it that is not literally false is parsed instead. Once a branch is parsed, the lines after the next `#ElseIf` or `#Else`, up to the `#End If`, are one `inactive_preprocessor_branch` node, which holds any later `#ElseIf` or `#Else` line of that `#If` and the directives nested in it. See [Choosing a branch](#choosing-a-branch) to parse another one.
+- **Comments and preprocessor lines**: `'`, typographic quotes, and `REM` comments wherever they occur, and every `#` directive (`#If`, `#Region`, `#Const`, ...) as a `preprocessor_directive` node, including outside a method. A branch under a condition that is literally `False` or `0` is skipped, as an `inactive_preprocessor_branch` node when it is not empty, and the first branch after it that is not literally false is parsed instead. Once a branch is parsed, the lines after the next `#ElseIf` or `#Else`, up to the `#End If`, are one `inactive_preprocessor_branch` node. That node holds any later `#ElseIf` or `#Else` line of that `#If` and the directives nested in it. See [Choosing a branch](#choosing-a-branch) to parse another one.
 
-An embedded expression whose last name or number touches `%>` (`<%= x%>`) is an error, as it is to the VB compiler: the `%` is that name's type character, so write `<%= x %>`. A document literal takes the comments and processing instructions after its root element, on the root's line or on the lines that follow, up to a line holding anything else, a `'` comment and a `#` line included. No condition is evaluated apart from a literal `False` or `0`, so otherwise the first branch of an `#If` is parsed, even one such as `#If UNDONE` that your build never defines. Code that repeats a declaration's opening line in each branch parses, while code in a branch that is not parsed has no tree of its own. A branch is parsed when the directive line that would end it is missing. An XML comment or processing instruction that spans a line reading as the end of a member or a type is an error, so that one left open stops there; a CDATA section may hold such a line. A line of a multi-line interpolated string that reads as the end of a member or a type (`End Sub`, with nothing but a comment or a `:` after it) is taken as that closing line, so a string left open does not take the members after it.
+A few edge cases follow the compiler or keep one mistake from swallowing the rest of a file:
+
+- An embedded expression whose last name or number touches `%>` (`<%= x%>`) is an error, as it is to the VB compiler: the `%` is that name's type character, so write `<%= x %>`.
+- A document literal takes the comments and processing instructions after its root element, on the root's line or on the lines that follow. It stops at a line holding anything else, a `'` comment and a `#` line included.
+- No condition is evaluated apart from a literal `False` or `0`, so otherwise the first branch of an `#If` is parsed, even one such as `#If UNDONE` that your build never defines. Code that repeats a declaration's opening line in each branch parses, while code in a branch that is not parsed has no tree of its own.
+- A branch is parsed when the directive line that would end it is missing.
+- An XML comment or processing instruction that spans a line reading as the end of a member or a type is an error, so one left open stops there. A CDATA section may hold such a line.
+- A line of a multi-line interpolated string that reads as the end of a member or a type (`End Sub`, with nothing but a comment or a `:` after it) is taken as that closing line, so a string left open does not take the members after it.
 
 ### Choosing a branch
 
@@ -119,7 +126,7 @@ Public Class Account
 End Class
 ```
 
-```
+```text
 (source_file
   (class_block
     modifiers: (modifiers (modifier))
@@ -142,7 +149,7 @@ End Class
 
 `queries/highlights.scm` covers keywords, types, declarations, calls, literals, comments, and preprocessor lines. `queries/tags.scm` lists namespaces, types, members, calls, and object creation for symbol navigation. `queries/locals.scm` marks scopes, definitions, and references for local names; it matches text exactly, so a name written in a different letter case than its declaration does not resolve. `queries/folds.scm` marks foldable constructs with `@fold`. The Node and Python bindings and the Rust crate expose these four as `HIGHLIGHTS_QUERY`, `TAGS_QUERY`, `LOCALS_QUERY`, and `FOLDS_QUERY`; the Go binding exposes the language only.
 
-`queries/indents.scm` marks what indents and outdents for editors that use tree-sitter indentation, with `@indent.begin` and `@indent.branch` captures; a `Next j, i` line that closes several loops is indented at the level of the innermost `For`, deeper than the outer one, because those captures take back only one level per line. This limit is permanent. `queries/injections.scm` marks the pattern of `New Regex(...)` and `Regex.IsMatch(input, ...)` as `regex`; the range includes the surrounding quotes. Both ship in the npm package and the crate as files.
+`queries/indents.scm` marks what indents and outdents for editors that use tree-sitter indentation, with `@indent.begin` and `@indent.branch` captures. A `Next j, i` line that closes several loops is indented at the level of the innermost `For`, deeper than the outer one, because those captures take back only one level per line. This limit is permanent. `queries/injections.scm` marks the pattern of `New Regex(...)` and `Regex.IsMatch(input, ...)` as `regex`; the range includes the surrounding quotes. Both ship as files in the npm package, the crate, and the Python package.
 
 ## How to contribute
 
