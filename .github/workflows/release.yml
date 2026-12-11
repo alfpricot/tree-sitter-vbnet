@@ -49,9 +49,13 @@
 #
 #                      The verify job resolves the tag with the shared
 #                      release policy in a main checkout, then checks out the
-#                      tagged commit and
-#                      re-verifies it; every later job builds or publishes
-#                      that commit.
+#                      tagged commit and re-verifies it; every later job
+#                      builds or publishes that commit. Each job resolves the
+#                      tree-sitter-tools @v1 tag when it starts, so moving
+#                      that tag during a release can give the publish jobs
+#                      newer checks than the verify job ran; re-running the
+#                      release is safe, since every publish step skips a
+#                      version that is already live.
 #
 #                      The workflow_dispatch trigger exists because
 #                      gala-release.yml's release commit carries a skip-ci

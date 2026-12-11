@@ -47,7 +47,7 @@ The Node addon (`binding.cc`, built by `binding.gyp`, with `index.js` and `index
 
 ### [test/](test) and [tools/](tools)
 
-`test/corpus` asserts exact tree shapes, `test/highlight` asserts highlight captures, and `test/fixtures` holds whole files that must parse with no `ERROR`, `MISSING`, or zero-width nodes. `test/node-kinds.txt` snapshots the public node kinds and their field names. The `tools/` scripts run the fixture check, produce or check that snapshot, check the package contents and the CI and release policies, and `tools/bench.mjs` measures parse throughput over several corpora (statements, continued lines, comment lines, preprocessor lines, generics, interpolated strings, queries, and error recovery) so a grammar or scanner change can be compared before and after. `tools/parse-rate.mjs` reports the share of files under a directory that parse clean; the monthly `Parse rate` workflow runs it over public VB.NET code.
+`test/corpus` asserts exact tree shapes, `test/highlight` asserts highlight captures, and `test/fixtures` holds whole files that must parse with no `ERROR`, `MISSING`, or zero-width nodes. `test/node-kinds.txt` snapshots the public node kinds and their field names. The `tools/` scripts run the fixture check, produce or check that snapshot, keep local copies of the package-contents and release-policy checks for `npm run check` (CI runs the shared tree-sitter-tools actions instead), and `tools/bench.mjs` measures parse throughput over several corpora (statements, continued lines, comment lines, preprocessor lines, generics, interpolated strings, queries, and error recovery) so a grammar or scanner change can be compared before and after. `tools/parse-rate.mjs` reports the share of files under a directory that parse clean; the monthly `Parse rate` workflow runs it over public VB.NET code.
 
 ## External systems and data flow
 
@@ -66,5 +66,5 @@ The `Verify` workflow ([.github/workflows/verify.yml](.github/workflows/verify.y
 | `queries/` | Editor and navigation queries |
 | `bindings/` | Node, Rust, Python, and Go bindings |
 | `test/` | Corpus, highlight and fixture tests, node-kind snapshot |
-| `tools/` | Fixture check, node-kind snapshot, and the parse benchmark. `package-check.mjs`, `prebuild-check.mjs`, and `release-policy.mjs` stay only because a release re-run of a tag cut before the move to the shared actions runs that tag's own `release.yml`, which reads them from `main` |
+| `tools/` | Fixture check, node-kind snapshot, and the parse benchmark. `package-check.mjs`, `prebuild-check.mjs`, and `release-policy.mjs` are local copies of checks CI now takes from tree-sitter-tools; `npm run check` and `tools/queries.test.mjs` use them, and a release re-run of a tag cut before the move to the shared actions runs that tag's own `release.yml`, which reads them from `main` |
 | `.github/` | `Verify`, `Gala release`, `Release`, and cache cleanup workflows, Dependabot and code owners |
