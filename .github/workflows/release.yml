@@ -315,25 +315,35 @@ jobs:
           pattern: prebuilds-*
           path: prebuilds
           merge-multiple: true
-      - name: Require a prebuild for every platform
-        uses: alfpricot/tree-sitter-tools/actions/prebuild-check@v1
       - name: Check the package versions match the tag
         id: package
         uses: alfpricot/tree-sitter-tools/actions/release-check-npm@v1
         with:
           tag: ${{ env.TAG }}
           release-commit: ${{ needs.verify.outputs.commit }}
-      - name: Publish (skip if this version is already live)
-        env:
-          PROVENANCE: ${{ steps.package.outputs.provenance }}
+      # The live check comes before the prebuild check so a re-run for a
+      # version already on the registry skips it too: a tag cut before
+      # prebuilds were packaged has none in its tarball and would otherwise
+      # fail here.
+      - name: Check whether this version is already live
+        id: live
         run: |
           set -euo pipefail
           version="${TAG#v}"
           if npm view "tree-sitter-vbnet@${version}" version >/dev/null 2>&1; then
             echo "tree-sitter-vbnet@${version} is already published, skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
           else
-            npm publish --access public --provenance="$PROVENANCE"
+            echo "published=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Require a prebuild for every platform
+        if: steps.live.outputs.published != 'true'
+        uses: alfpricot/tree-sitter-tools/actions/prebuild-check@v1
+      - name: Publish
+        if: steps.live.outputs.published != 'true'
+        env:
+          PROVENANCE: ${{ steps.package.outputs.provenance }}
+        run: npm publish --access public --provenance="$PROVENANCE"
 
   publish-github-packages:
     name: Publish to GitHub Packages
@@ -377,9 +387,8 @@ jobs:
         uses: alfpricot/tree-sitter-tools/actions/release-check-npm@v1
         with:
           tag: ${{ env.TAG }}
-      - name: Require a prebuild for every platform
-        uses: alfpricot/tree-sitter-tools/actions/prebuild-check@v1
-      - name: Publish (skip if this version is already live)
+      - name: Check whether this version is already live
+        id: live
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -387,9 +396,18 @@ jobs:
           version="${TAG#v}"
           if npm view "@${OWNER}/tree-sitter-vbnet@${version}" version >/dev/null 2>&1; then
             echo "@${OWNER}/tree-sitter-vbnet@${version} is already published, skipping"
+            echo "published=true" >> "$GITHUB_OUTPUT"
           else
-            npm publish --access public
+            echo "published=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Require a prebuild for every platform
+        if: steps.live.outputs.published != 'true'
+        uses: alfpricot/tree-sitter-tools/actions/prebuild-check@v1
+      - name: Publish
+        if: steps.live.outputs.published != 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish --access public
 
   python-dist:
     name: Build Python distributions (${{ matrix.os }})
