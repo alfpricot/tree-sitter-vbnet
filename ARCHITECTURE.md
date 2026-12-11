@@ -62,7 +62,7 @@ A `case_branch_clause` is one `Case` line and its statements, and each value on 
 
 ### [bindings/](bindings)
 
-The Node addon (`binding.cc`, built by `binding.gyp`, with `index.js` and `index.d.ts`), the Rust crate (`lib.rs` and a `build.rs` that compiles the parser and scanner), the Python extension (package `tree_sitter_vb_net`, distribution `tree-sitter-vb-net`, built by [setup.py](setup.py) from [pyproject.toml](pyproject.toml) as one `cp311-abi3` wheel per platform), and the Go module ([go.mod](go.mod)). All expose the language; all but Go also expose the highlight, tag, local-name, and fold queries. The crate goes to crates.io and the Node package to npm and GitHub Packages. The Python package goes to PyPI while the `PUBLISH_PYPI` repository variable is `true`, and the Go module is fetched from this repository by its tags.
+The Node addon (`binding.cc`, built by `binding.gyp`, with `index.js` and `index.d.ts`), the Rust crate (`lib.rs` and a `build.rs` that compiles the parser and scanner), the Python extension (package `tree_sitter_vbnet_modern`, distribution `tree-sitter-vbnet-modern`, built by [setup.py](setup.py) from [pyproject.toml](pyproject.toml) as one `cp311-abi3` wheel per platform), and the Go module ([go.mod](go.mod)). All expose the language; all but Go also expose the highlight, tag, local-name, and fold queries. The crate goes to crates.io and the Node package to npm and GitHub Packages. The Python package goes to PyPI while the `PUBLISH_PYPI` repository variable is `true`, and the Go module is fetched from this repository by its tags.
 
 ### [test/](test) and [tools/](tools)
 

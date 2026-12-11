@@ -9,11 +9,11 @@ A [tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for Visual B
 ```sh
 cargo add tree-sitter-vbnet tree-sitter
 npm install tree-sitter-vbnet tree-sitter
-pip install tree-sitter-vb-net
+pip install tree-sitter-vbnet-modern
 go get github.com/alfpricot/tree-sitter-vbnet@latest
 ```
 
-The Python package is published to PyPI as `tree-sitter-vb-net` and imported as `tree_sitter_vb_net`. No release has uploaded it yet, so `pip install` finds it only after the first release that publishes to PyPI. `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vb-net[core]"`), which adds a compatible one.
+The Python package is published to PyPI as `tree-sitter-vbnet-modern` and imported as `tree_sitter_vbnet_modern`. No release has uploaded it yet, so `pip install` finds it only after the first release that publishes to PyPI. `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vbnet-modern[core]"`), which adds a compatible one.
 
 The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`) is committed, so consumers build the C parser without the tree-sitter CLI. `src/scanner.c` must be compiled with it: it decides which line breaks end a statement and scans comments, line continuations, preprocessor lines, and interpolated-string text. The C symbol is `tree_sitter_vbnet`.
 
@@ -50,10 +50,10 @@ let tree = parser.parse("Class C\nEnd Class\n", None).unwrap();
 Or from Python:
 
 ```python
-import tree_sitter_vb_net
+import tree_sitter_vbnet_modern
 from tree_sitter import Language, Parser
 
-parser = Parser(Language(tree_sitter_vb_net.language()))
+parser = Parser(Language(tree_sitter_vbnet_modern.language()))
 tree = parser.parse(b"Class C\nEnd Class\n")
 ```
 
