@@ -20,7 +20,7 @@ classifiers = [
 description = "Tree-sitter grammar for Visual Basic .NET"
 keywords = ["incremental", "parsing", "tree-sitter", "vbnet", "visual-basic"]
 license = "MIT"
-name = "tree-sitter-vb-net"
+name = "tree-sitter-vbnet-modern"
 readme = "README.md"
 requires-python = ">=3.11"
 version = "1.0.0"

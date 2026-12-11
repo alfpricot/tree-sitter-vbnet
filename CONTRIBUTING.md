@@ -55,9 +55,9 @@ The `Gala release` workflow runs in the `release` environment, which admits only
 
 The `Release` workflow it dispatches publishes to crates.io, npm, and PyPI through trusted publishing, with no stored registry token, and to GitHub Packages with the workflow's own token. Each of crates.io and npm needs a trusted publisher in the package's settings for owner `alfpricot`, repository `tree-sitter-vbnet`, workflow `release.yml`, and environment `publish`; the npm publisher must also allow `npm publish`.
 
-PyPI publishes the `tree-sitter-vb-net` distribution (the name `tree-sitter-vbnet` there belongs to another project). Before its first upload:
+PyPI publishes the `tree-sitter-vbnet-modern` distribution (the name `tree-sitter-vbnet` there belongs to another project). Before its first upload:
 
-1. Add a pending trusted publisher on PyPI for project `tree-sitter-vb-net` with the same owner, repository, workflow `release.yml`, and environment `publish`.
+1. Add a pending trusted publisher on PyPI for project `tree-sitter-vbnet-modern` with the same owner, repository, workflow `release.yml`, and environment `publish`.
 2. Set the repository variable `PUBLISH_PYPI` to `true`.
 
 While the variable is anything else, the Release workflow still builds and tests the wheels and sdist but skips the upload, and the GitHub Release does not wait for PyPI. A tag whose `pyproject.toml` has no `[tool.cibuildwheel]` section (every tag up to 1.0.0) predates the PyPI release, so those jobs skip for it.

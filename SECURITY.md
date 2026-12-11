@@ -6,7 +6,7 @@ Do not open a public issue. Report it privately through [GitHub's private vulner
 
 ## Scope
 
-This policy covers the grammar, the external scanner (`src/scanner.c`), the generated parser, and every package built from this repository: the `tree-sitter-vbnet` crate on crates.io, the npm package (`tree-sitter-vbnet` on npm, `@alfpricot/tree-sitter-vbnet` on GitHub Packages), the `tree-sitter-vb-net` Python package, and the Go module. Memory-safety bugs, hangs, or runaway memory use on untrusted source input are in scope. The tree-sitter runtime and the consuming editor or tool are not.
+This policy covers the grammar, the external scanner (`src/scanner.c`), the generated parser, and every package built from this repository: the `tree-sitter-vbnet` crate on crates.io, the npm package (`tree-sitter-vbnet` on npm, `@alfpricot/tree-sitter-vbnet` on GitHub Packages), the `tree-sitter-vbnet-modern` Python package, and the Go module. Memory-safety bugs, hangs, or runaway memory use on untrusted source input are in scope. The tree-sitter runtime and the consuming editor or tool are not.
 
 ## Supported versions
 
