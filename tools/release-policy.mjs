@@ -4,11 +4,16 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { pathToFileURL } from 'node:url';
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export function cargoVersion(manifest) {
   const section = manifest.split(/^\[package\]\s*$/m)[1]?.split(/^\[/m)[0];
+  return section?.match(/^version\s*=\s*"([^"]+)"\s*$/m)?.[1];
+}
+
+export function pyprojectVersion(manifest) {
+  const section = manifest.split(/^\[project\]\s*$/m)[1]?.split(/^\[/m)[0];
   return section?.match(/^version\s*=\s*"([^"]+)"\s*$/m)?.[1];
 }
 
@@ -22,10 +27,17 @@ export function releaseVersion(tag, manifest) {
   return version;
 }
 
-// gala writes package.json and tree-sitter.json in the release commit along
-// with Cargo.toml, and the generated parser embeds tree-sitter.json's version,
+// gala writes package.json, tree-sitter.json, and pyproject.toml in the
+// release commit along with Cargo.toml, and the generated parser embeds tree-sitter.json's version,
 // so a disagreement means the commit was not cut by a release.
-export function versionsMatch(version, packageJson, treeSitterJson) {
+// `pyproject` is undefined for a tree without Python bindings.
+/**
+ * @param {string} version
+ * @param {string} packageJson
+ * @param {string} treeSitterJson
+ * @param {string} [pyproject]
+ */
+export function versionsMatch(version, packageJson, treeSitterJson, pyproject) {
   assert.equal(
     JSON.parse(packageJson).version,
     version,
@@ -36,6 +48,13 @@ export function versionsMatch(version, packageJson, treeSitterJson) {
     version,
     `tree-sitter.json metadata.version must match Cargo.toml version ${version}`,
   );
+  if (pyproject !== undefined) {
+    assert.equal(
+      pyprojectVersion(pyproject),
+      version,
+      `pyproject.toml version must match Cargo.toml version ${version}`,
+    );
+  }
 }
 
 // A release cut before gala wrote package.json and tree-sitter.json (its
@@ -59,22 +78,25 @@ export function resolveRelease(tag, run = execFileSync) {
   const version = releaseVersion(tag, git(['show', `${commit}:Cargo.toml`]));
   const ls = git(['ls-tree', '--name-only', commit, '--', '.gala.toml']);
   if (!writesVersionFiles(ls && git(['show', `${commit}:.gala.toml`]))) return commit;
+  const python = git(['ls-tree', '--name-only', commit, '--', 'pyproject.toml']);
   versionsMatch(
     version,
     git(['show', `${commit}:package.json`]),
     git(['show', `${commit}:tree-sitter.json`]),
+    python ? git(['show', `${commit}:pyproject.toml`]) : undefined,
   );
   return commit;
 }
 
 // With a tag, the working tree must be that release; without one (Verify),
-// the three files only have to agree with each other.
+// the version files only have to agree with each other.
 export function checkVersions(root = pathToFileURL(process.cwd() + '/'), tag) {
   const read = (name) => readFileSync(new URL(name, root), 'utf8');
   const manifest = read('Cargo.toml');
   const version = tag === undefined ? cargoVersion(manifest) : releaseVersion(tag, manifest);
   assert(version, 'Cargo.toml has no [package] version');
-  versionsMatch(version, read('package.json'), read('tree-sitter.json'));
+  const python = existsSync(new URL('pyproject.toml', root)) ? read('pyproject.toml') : undefined;
+  versionsMatch(version, read('package.json'), read('tree-sitter.json'), python);
   return version;
 }
 
@@ -108,9 +130,21 @@ export function runCommand(command, env = process.env) {
   if (command === 'resolve') {
     const commit = resolveRelease(env.TAG);
     const policy = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+    // Only a tag whose pyproject.toml configures cibuildwheel builds the
+    // distributions release.yml publishes; an older tag with a pyproject.toml
+    // predates the PyPI release and has nothing to publish there.
+    const hasPyproject =
+      execFileSync('git', ['ls-tree', '--name-only', commit, '--', 'pyproject.toml'], {
+        encoding: 'utf8',
+      }).trim() !== '';
+    const python =
+      hasPyproject &&
+      /^\[tool\.cibuildwheel\]$/m.test(
+        execFileSync('git', ['show', `${commit}:pyproject.toml`], { encoding: 'utf8' }),
+      );
     appendFileSync(
       /** @type {string} */ (env.GITHUB_OUTPUT),
-      `commit=${commit}\npolicy=${policy}\n`,
+      `commit=${commit}\npolicy=${policy}\npython=${python}\n`,
     );
   } else if (command === 'check-npm' || command === 'prepare-npm') {
     prepareNpm(env.TAG);
@@ -118,12 +152,24 @@ export function runCommand(command, env = process.env) {
     appendFileSync(/** @type {string} */ (env.GITHUB_OUTPUT), `provenance=${provenance}\n`);
   } else if (command === 'versions') {
     const version = checkVersions();
-    console.log(`Cargo.toml, package.json, and tree-sitter.json all carry ${version}`);
+    console.log(`Every version file carries ${version}`);
   } else {
     throw new Error(`release-policy: unknown command ${JSON.stringify(command)}`);
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+// Compare real paths: import.meta.url is already resolved, argv[1] is not, so a symlinked
+// invocation would otherwise skip the command and exit 0 without checking anything.
+function isMainScript() {
+  try {
+    return realpathSync(fileURLToPath(import.meta.url)) === realpathSync(process.argv[1]);
+  } catch {
+    // An argv[1] that is missing or not a path (`node -e` with a stray argument) means this
+    // module was imported, not run.
+    return false;
+  }
+}
+
+if (isMainScript()) {
   runCommand(process.argv[2]);
 }

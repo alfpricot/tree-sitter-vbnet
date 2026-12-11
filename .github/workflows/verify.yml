@@ -23,12 +23,20 @@
 #                      rulesets to require.
 #
 #                      On a pull request, a changes job decides what the
-#                      change needs (tools/ci-policy.mjs): a docs-only change,
+#                      change needs (the shared tree-sitter-tools `changes`
+#                      action): a docs-only change,
 #                      or a title or body edit of a head that already passed,
-#                      skips the grammar and Node binding jobs, and the Windows
+#                      skips the grammar and binding jobs, and the Windows
 #                      binding leg runs only for changes it can see
-#                      differently. The aggregate job accepts exactly those
-#                      skips.
+#                      differently. The Python binding job installs the
+#                      package from its sdist and runs only for changes the
+#                      package builds, ships, or tests against; the wheel job
+#                      builds and tests the release wheels on Linux and
+#                      Windows only when the Python build itself changes and
+#                      on every pull request into main. The aggregate job
+#                      accepts exactly those skips. A draft pull request skips
+#                      every build job, and the aggregate fails it until it is
+#                      marked ready.
 #
 #                      workflow_dispatch lets a maintainer run the checks by
 #                      hand on any branch.
@@ -38,7 +46,7 @@ name: Verify
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   push:
     branches: [dev, main]
   workflow_dispatch:
@@ -62,6 +70,8 @@ jobs:
     outputs:
       build: ${{ steps.paths.outputs.build }}
       windows: ${{ steps.paths.outputs.windows }}
+      python: ${{ steps.paths.outputs.python }}
+      wheels: ${{ steps.paths.outputs.wheels }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,9 +80,9 @@ jobs:
           fetch-depth: 0
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.x'
 
       # A title or body edit builds nothing new, but skipping is only safe when
       # the last completed Verify check for this head succeeded. A failed lookup
@@ -95,9 +105,9 @@ jobs:
 
       - name: Decide which jobs the change needs
         id: paths
-        env:
-          PRIOR_VERIFIED: ${{ steps.prior.outputs.conclusion == 'success' }}
-        run: node tools/ci-policy.mjs changes
+        uses: alfpricot/tree-sitter-tools/actions/changes@v1
+        with:
+          prior-verified: ${{ steps.prior.outputs.conclusion == 'success' }}
 
   pr-title:
     name: PR title
@@ -140,21 +150,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Cache Gitleaks
-        id: cache-gitleaks
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.local/bin/gitleaks
-          key: gitleaks-${{ env.GITLEAKS_VERSION }}-linux-x64
-
       - name: Install Gitleaks
-        if: steps.cache-gitleaks.outputs.cache-hit != 'true'
-        uses: ./.github/actions/install-release-tool
+        uses: alfpricot/tree-sitter-tools/actions/install-checkers@v1
         with:
-          repo: gitleaks/gitleaks
-          tool: gitleaks
-          version: ${{ env.GITLEAKS_VERSION }}
-          asset: gitleaks_${{ env.GITLEAKS_VERSION }}_linux_x64.tar.gz
+          gitleaks-version: ${{ env.GITLEAKS_VERSION }}
+          actionlint: 'false'
 
       - name: Scan the working tree with Gitleaks
         run: $HOME/.local/bin/gitleaks detect --no-git --redact --source . --exit-code 1 --report-format json --report-path gitleaks-report.json
@@ -177,7 +177,7 @@ jobs:
   verify:
     name: Grammar, fixtures, Rust build/test
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: github.event.pull_request.draft != true && needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -185,12 +185,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.x'
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch as of 2026-11-27; installs the current stable Rust (action itself publishes no version tags)
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch as of 2026-12-10; installs the current stable Rust (action itself publishes no version tags)
         with:
           components: rustfmt, clippy
 
@@ -223,10 +223,10 @@ jobs:
       - name: Test the tooling scripts
         run: node --test tools/*.test.mjs
 
-      - name: Check Cargo.toml, package.json, and tree-sitter.json agree
+      - name: Check Cargo.toml, package.json, tree-sitter.json, and pyproject.toml agree
         # gala refuses to plan a release when they disagree; failing here
         # catches the drift on the pull request instead of on main.
-        run: node tools/release-policy.mjs versions
+        uses: alfpricot/tree-sitter-tools/actions/versions@v1
 
       - name: Run corpus and highlight tests
         run: npx --no-install tree-sitter test
@@ -251,18 +251,6 @@ jobs:
       - name: Cargo build & test
         run: cargo test
 
-      - name: Test the Python binding
-        # Built from a copy: the build writes into `build/`, which would end up
-        # beside the checkout's own files.
-        run: |
-          copy="$RUNNER_TEMP/python-binding"
-          mkdir "$copy"
-          git archive HEAD | tar -x -C "$copy"
-          cd "$copy"
-          python3 -m venv .venv
-          .venv/bin/pip install --disable-pip-version-check --quiet ".[core]" "pytest~=9.2.0"
-          .venv/bin/python -m pytest bindings/python/tests
-
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -274,7 +262,7 @@ jobs:
       - name: Verify publishable package contents
         # The same crate and npm package checks release.yml runs before
         # publishing, so a packaging gap fails here first.
-        run: node tools/package-check.mjs
+        uses: alfpricot/tree-sitter-tools/actions/package-check@v1
 
       # Cargo resolves dev-dependencies even for `cargo check`, and the
       # `tree-sitter` one needs a newer compiler than the library does, so the
@@ -295,7 +283,7 @@ jobs:
   node-binding:
     name: Node binding build/test
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: github.event.pull_request.draft != true && needs.changes.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -307,15 +295,72 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.x'
 
       - name: Install dependencies and build the native addon
         run: npm ci
 
       - name: Run the Node binding tests
         run: npm test
+
+  python-binding:
+    name: Python binding build/test
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.build == 'true' && needs.changes.outputs.python == 'true'
+    # The newest release, plus the declared floor (requires-python) when the
+    # wheel job, which builds and tests cp311, is not running.
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.changes.outputs.wheels == 'true' && '["3.15"]' || '["3.11", "3.15"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      # Installing from the sdist shows the published archive carries every
+      # file the extension compiles from.
+      - name: Build the source distribution and install it
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --quiet build
+          python -m build --sdist --outdir "$RUNNER_TEMP/dist"
+          python -m pip install --disable-pip-version-check --quiet "$RUNNER_TEMP"/dist/*.tar.gz 'tree-sitter~=0.25' pytest
+
+      - name: Run the Python binding tests
+        run: python -m pytest bindings/python/tests
+
+  # The same build release.yml runs, before there is a tag to spend on it.
+  python-wheels:
+    name: Python wheels
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.wheels == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build and test the wheels
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        env:
+          CIBW_ARCHS: auto64
 
   workflow-meta:
     name: Workflow and YAML checks
@@ -329,21 +374,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Cache actionlint
-        id: cache-actionlint
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.local/bin/actionlint
-          key: actionlint-linux-amd64-${{ env.ACTIONLINT_VERSION }}
-
       - name: Install actionlint
-        if: steps.cache-actionlint.outputs.cache-hit != 'true'
-        uses: ./.github/actions/install-release-tool
+        uses: alfpricot/tree-sitter-tools/actions/install-checkers@v1
         with:
-          repo: rhysd/actionlint
-          tool: actionlint
-          version: ${{ env.ACTIONLINT_VERSION }}
-          asset: actionlint_${{ env.ACTIONLINT_VERSION }}_linux_amd64.tar.gz
+          gitleaks: 'false'
+          actionlint-version: ${{ env.ACTIONLINT_VERSION }}
 
       - name: Run actionlint
         run: $HOME/.local/bin/actionlint -color -ignore 'SC[0-9]+:(info|style):'
@@ -379,7 +414,7 @@ jobs:
     # A dispatched run must report as `Verify` too: it is how a
     # GITHUB_TOKEN-pushed release or sync branch satisfies the required check.
     name: ${{ github.event_name == 'push' && 'Verify (push)' || 'Verify' }}
-    needs: [changes, verify, node-binding, secret-scanning, pr-title, workflow-meta]
+    needs: [changes, verify, node-binding, python-binding, python-wheels, secret-scanning, pr-title, workflow-meta]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -388,11 +423,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '24.x'
+          node-version: '26.x'
 
       - name: Require every job to succeed or be a planned skip
-        env:
-          JOB_RESULTS: ${{ toJSON(needs) }}
-        run: node tools/ci-policy.mjs verify
+        uses: alfpricot/tree-sitter-tools/actions/verify-result@v1
+        with:
+          needs: ${{ toJSON(needs) }}
+          is-draft: ${{ github.event.pull_request.draft || false }}

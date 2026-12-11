@@ -24,10 +24,10 @@
     "node-gyp-build": "^4.8.4"
   },
   "devDependencies": {
-    "@types/node": "24.19.4",
-    "node-gyp": "13.1.0",
-    "oxfmt": "0.80.0",
-    "oxlint": "1.95.0",
+    "@types/node": "26.6.12",
+    "node-gyp": "13.2.0",
+    "oxfmt": "0.82.0",
+    "oxlint": "1.97.0",
     "prebuildify": "6.0.1",
     "tree-sitter": "0.25.1",
     "tree-sitter-cli": "0.27.2",
