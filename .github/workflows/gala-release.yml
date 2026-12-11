@@ -46,7 +46,7 @@ permissions:
   contents: read
 
 env:
-  GALA_VERSION: '1.0.0'
+  GALA_VERSION: '1.1.0'
 
 jobs:
   release:
