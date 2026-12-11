@@ -14,8 +14,11 @@ import {
   runCommand,
 } from './release-policy.mjs';
 
-const writePython = (root, version) =>
-  writeFileSync(join(root, 'pyproject.toml'), `[project]\nversion = "${version}"\n`);
+const writePython = (root, version, wheels = true) =>
+  writeFileSync(
+    join(root, 'pyproject.toml'),
+    `[project]\nversion = "${version}"\n${wheels ? '\n[tool.cibuildwheel]\nbuild = "cp311-*"\n' : ''}`,
+  );
 const writeRelease = (root, cargo, npm = cargo, treeSitter = cargo) => {
   writeFileSync(join(root, 'Cargo.toml'), `[package]\nname = "example"\nversion = "${cargo}"\n`);
   writeFileSync(join(root, 'package.json'), `{"name":"example","version":"${npm}"}`);
@@ -111,7 +114,7 @@ test('resolve only real tags on main whose version files agree', () => {
   }
 });
 
-test('resolve checks pyproject.toml and reports whether the tag has one', () => {
+test('resolve checks pyproject.toml and reports whether the tag builds Python distributions', () => {
   const root = mkdtempSync(join(tmpdir(), 'vbnet-python-'));
   const output = join(root, 'output');
   const run = (command, args, options) =>
@@ -142,9 +145,14 @@ test('resolve checks pyproject.toml and reports whether the tag has one', () => 
     assert.equal(reported('v0.1.0'), 'false');
 
     writeRelease(root, '0.1.1');
-    writePython(root, '0.1.1');
+    writePython(root, '0.1.1', false);
     release('v0.1.1', 'pyproject.toml');
-    assert.equal(reported('v0.1.1'), 'true');
+    assert.equal(reported('v0.1.1'), 'false');
+
+    writeRelease(root, '0.1.3');
+    writePython(root, '0.1.3');
+    release('v0.1.3', 'pyproject.toml');
+    assert.equal(reported('v0.1.3'), 'true');
 
     writeRelease(root, '0.1.2');
     release('v0.1.2');

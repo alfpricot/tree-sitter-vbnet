@@ -231,7 +231,10 @@ jobs:
     name: Publish to crates.io
     # The crate needs no prebuild, but publishing it alone would use up the
     # version on one registry while the npm publishes are blocked.
-    needs: [verify, prebuild]
+    needs: [verify, prebuild, python-dist]
+    # PyPI and the other registries publish together: a version on one of them
+    # cannot be replaced, so none may publish while another is blocked.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || needs.python-dist.result != 'failure') }}
     environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -277,7 +280,10 @@ jobs:
 
   publish-npm:
     name: Publish to npm
-    needs: [verify, prebuild]
+    needs: [verify, prebuild, python-dist]
+    # PyPI and the other registries publish together: a version on one of them
+    # cannot be replaced, so none may publish while another is blocked.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || needs.python-dist.result != 'failure') }}
     # Every prebuild leg must succeed: a published version cannot be replaced,
     # so a rerun could never add the missing binaries to it.
     environment: publish
@@ -338,7 +344,10 @@ jobs:
 
   publish-github-packages:
     name: Publish to GitHub Packages
-    needs: [verify, prebuild]
+    needs: [verify, prebuild, python-dist]
+    # PyPI and the other registries publish together: a version on one of them
+    # cannot be replaced, so none may publish while another is blocked.
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || needs.python-dist.result != 'failure') }}
     # Every prebuild leg must succeed: a published version cannot be replaced,
     # so a rerun could never add the missing binaries to it.
     runs-on: ubuntu-latest
@@ -448,7 +457,7 @@ jobs:
   publish-pypi:
     name: Publish to PyPI
     if: vars.PUBLISH_PYPI == 'true'
-    needs: [verify, python-dist]
+    needs: [verify, prebuild, python-dist]
     environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10

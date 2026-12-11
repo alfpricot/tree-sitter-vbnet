@@ -123,6 +123,10 @@ test('the plan narrows pull requests only', () => {
     plan('pull_request', pullRequest('edited', { base: {} }), true, prose),
     everything,
   );
+  assert.deepEqual(plan('pull_request', pullRequest('edited', { base: {} }, 'main'), true, prose), {
+    ...everything,
+    wheels: true,
+  });
   assert.deepEqual(plan('pull_request', pullRequest('opened'), false, prose), nothing);
   assert.deepEqual(plan('pull_request', pullRequest('opened', {}, 'main'), false, prose), nothing);
   assert.deepEqual(plan('pull_request', pullRequest('opened'), false, grammar), {

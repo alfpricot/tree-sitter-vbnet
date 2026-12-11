@@ -89,7 +89,7 @@ export function resolveRelease(tag, run = execFileSync) {
 }
 
 // With a tag, the working tree must be that release; without one (Verify),
-// the three files only have to agree with each other.
+// the version files only have to agree with each other.
 export function checkVersions(root = pathToFileURL(process.cwd() + '/'), tag) {
   const read = (name) => readFileSync(new URL(name, root), 'utf8');
   const manifest = read('Cargo.toml');
@@ -130,11 +130,18 @@ export function runCommand(command, env = process.env) {
   if (command === 'resolve') {
     const commit = resolveRelease(env.TAG);
     const policy = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
-    // A tag cut before the Python bindings has nothing to publish to PyPI.
-    const python =
+    // Only a tag whose pyproject.toml configures cibuildwheel builds the
+    // distributions release.yml publishes; an older tag with a pyproject.toml
+    // predates the PyPI release and has nothing to publish there.
+    const hasPyproject =
       execFileSync('git', ['ls-tree', '--name-only', commit, '--', 'pyproject.toml'], {
         encoding: 'utf8',
       }).trim() !== '';
+    const python =
+      hasPyproject &&
+      /^\[tool\.cibuildwheel\]$/m.test(
+        execFileSync('git', ['show', `${commit}:pyproject.toml`], { encoding: 'utf8' }),
+      );
     appendFileSync(
       /** @type {string} */ (env.GITHUB_OUTPUT),
       `commit=${commit}\npolicy=${policy}\npython=${python}\n`,

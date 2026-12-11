@@ -85,11 +85,21 @@ export function canSkipEditedBuild(event, priorVerified) {
   return event.action === 'edited' && !event.changes?.base && priorVerified;
 }
 
-// Every event but a pull request, and any change of base branch, runs the whole
-// matrix except the wheel build, which a pull request into main has already run.
+// Every event but a pull request runs the whole matrix except the wheel build,
+// which the pull request into main has already run. A change of base branch
+// also runs the whole matrix, and the wheel build too when the new base is
+// main, since the runs before the change did not plan it.
 export function plan(eventName, event, priorVerified, paths = changedPaths) {
-  if (eventName !== 'pull_request' || event.changes?.base) {
+  if (eventName !== 'pull_request') {
     return { build: true, windows: true, python: true, wheels: false };
+  }
+  if (event.changes?.base) {
+    return {
+      build: true,
+      windows: true,
+      python: true,
+      wheels: event.pull_request.base.ref === 'main',
+    };
   }
   if (canSkipEditedBuild(event, priorVerified)) {
     return { build: false, windows: false, python: false, wheels: false };
