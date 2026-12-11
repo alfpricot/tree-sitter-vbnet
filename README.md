@@ -1,6 +1,6 @@
 # tree-sitter-vbnet
 
-[![Verify](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml/badge.svg?branch=dev)](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml) [![crates.io](https://img.shields.io/crates/v/tree-sitter-vbnet)](https://crates.io/crates/tree-sitter-vbnet) [![npm](https://img.shields.io/npm/v/tree-sitter-vbnet)](https://www.npmjs.com/package/tree-sitter-vbnet)
+[![Verify](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml/badge.svg?branch=dev)](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml) [![crates.io](https://img.shields.io/crates/v/tree-sitter-vbnet)](https://crates.io/crates/tree-sitter-vbnet) [![npm](https://img.shields.io/npm/v/tree-sitter-vbnet)](https://www.npmjs.com/package/tree-sitter-vbnet) [![PyPI](https://img.shields.io/pypi/v/tree-sitter-vbnet-modern)](https://pypi.org/project/tree-sitter-vbnet-modern/)
 
 A [tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for Visual Basic .NET (`.vb` files). It follows VB's line rules the way the compiler does: a line break ends a statement only where a statement can end, so implicit line continuation, blank lines, and comment lines anywhere in a block parse without special cases. Keywords match in any letter case and are reserved only where the language uses them, so `x.Select`, `Dim text As String`, and `formX = 1` are ordinary identifiers. A file the grammar cannot parse produces `ERROR` nodes, never a permissive best-effort tree.
 
