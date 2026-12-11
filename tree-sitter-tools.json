@@ -1,0 +1,4 @@
+{
+  "pythonPaths": ["test/fixtures/winforms-form.vb"],
+  "allowNpmBindingTests": false
+}
