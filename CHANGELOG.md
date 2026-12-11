@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.0 (2026-12-11)
+
+### Features
+
+* **python:** publish the Python binding to PyPI as tree-sitter-vb-net (#40)
+
+### Bug Fixes
+
+* **python:** publish to PyPI as tree-sitter-vbnet-modern (#46)
+* **ci:** drop matrix expressions from job names (#45)
+* **release:** check the registries before the prebuild check (#42)
+
 ## 1.0.0 (2026-11-27)
 
 ### Breaking Changes
