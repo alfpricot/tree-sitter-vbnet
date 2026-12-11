@@ -2,10 +2,10 @@ from os import path
 from sysconfig import get_config_var
 
 from setuptools import Extension, find_packages, setup
+from setuptools.command.bdist_wheel import bdist_wheel
 from setuptools.command.build import build
 from setuptools.command.build_ext import build_ext
 from setuptools.command.egg_info import egg_info
-from wheel.bdist_wheel import bdist_wheel
 
 
 class Build(build):
@@ -23,7 +23,7 @@ class BuildExt(build_ext):
         else:
             ext.extra_compile_args = ["/std:c11", "/utf-8"]
         if ext.py_limited_api:
-            ext.define_macros.append(("Py_LIMITED_API", "0x030A0000"))
+            ext.define_macros.append(("Py_LIMITED_API", "0x030B0000"))
         super().build_extension(ext)
 
 
@@ -31,7 +31,7 @@ class BdistWheel(bdist_wheel):
     def get_tag(self):
         python, abi, platform = super().get_tag()
         if python.startswith("cp") and not get_config_var("Py_GIL_DISABLED"):
-            python, abi = "cp310", "abi3"
+            python, abi = "cp311", "abi3"
         return python, abi, platform
 
 

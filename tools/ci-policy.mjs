@@ -70,7 +70,11 @@ export function plan(eventName, event, priorVerified, paths = changedPaths) {
   return { build: !docsOnly(files), windows: needsWindowsBinding(files) };
 }
 
-export function verifyResults(needs, eventName) {
+// A draft pull request skips the build jobs, so its aggregate fails rather
+// than report a green check over work that never ran; marking it ready for
+// review triggers the full run.
+export function verifyResults(needs, eventName, draft = false) {
+  assert(!draft, 'Draft pull requests require a full verification run');
   for (const [job, value] of Object.entries(needs)) {
     let expected = 'success';
     if (job === 'pr-title' && eventName !== 'pull_request') expected = 'skipped';
@@ -88,7 +92,11 @@ export function runCommand(command, env = process.env) {
       `build=${build}\nwindows=${windows}\n`,
     );
   } else if (command === 'verify') {
-    verifyResults(JSON.parse(/** @type {string} */ (env.JOB_RESULTS)), env.GITHUB_EVENT_NAME);
+    verifyResults(
+      JSON.parse(/** @type {string} */ (env.JOB_RESULTS)),
+      env.GITHUB_EVENT_NAME,
+      env.IS_DRAFT === 'true',
+    );
   } else {
     throw new Error(`ci-policy: unknown command ${JSON.stringify(command)}`);
   }

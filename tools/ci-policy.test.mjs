@@ -143,6 +143,16 @@ test('a failed changes job cannot pass the aggregate', () => {
   assert.throws(() => verifyResults(needs, 'pull_request'), /changes must finish as success/);
 });
 
+test('a draft pull request cannot pass the aggregate', () => {
+  const needs = results('true', 'pull_request');
+  needs.verify = { result: 'skipped', outputs: {} };
+  needs['node-binding'] = { result: 'skipped', outputs: {} };
+  assert.throws(
+    () => verifyResults(needs, 'pull_request', true),
+    /Draft pull requests require a full verification run/,
+  );
+});
+
 test('the changes command writes the job outputs', () => {
   const root = mkdtempSync(join(tmpdir(), 'vbnet-ci-policy-'));
   try {

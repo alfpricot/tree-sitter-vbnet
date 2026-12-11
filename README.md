@@ -26,7 +26,7 @@ The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`)
 
 - Node.js 24 or newer for the Node binding (development uses the version in `.nvmrc`). The npm package carries prebuilt addons for Linux x64 (glibc) and Windows x64; other platforms, musl-based Linux included, compile it on install and need a C/C++ toolchain.
 - Rust 1.85 or newer, edition 2024, and a C compiler for the Rust crate.
-- Python 3.14 or newer, `tree-sitter` 0.25 or newer, and a C compiler for the Python binding.
+- Python 3.11 or newer, `tree-sitter` 0.25 or newer, and a C compiler for the Python binding.
 - Go 1.26 or newer with cgo for the Go binding.
 
 ## Usage
