@@ -4,8 +4,8 @@
 # release version.
 kind = "app"
 manager = "cargo"
-# release.yml publishes to crates.io and npm and creates the GitHub Release
-# after every registry is live, so gala stops after the tag and the dev sync.
+# release.yml publishes every package and creates the GitHub Release itself,
+# so gala stops after the tag and the dev sync.
 publish = false
 githubRelease = false
 releaseBranches = ["main"]
@@ -19,6 +19,14 @@ remote = "origin"
 # generated-parser check then passes on the release commit too.
 postBump = ["npx --no-install tree-sitter generate"]
 postBumpPaths = ["src/parser.c", "src/grammar.json", "src/node-types.json"]
+
+# The root Go module is tagged with the app's own v<version> tag. Declaring
+# it makes gala refuse a release that crosses a major version while go.mod's
+# module path lacks the matching /v<major> suffix, since the module proxy
+# rejects such a tag. Rename the module, its imports, and the README path in
+# the pull request that makes the breaking change.
+[[goModule]]
+path = "."
 
 [[versionFile]]
 path = "package.json"

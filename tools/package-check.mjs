@@ -1,7 +1,14 @@
+// Shared with other tree-sitter grammar repositories; the reference copy is in
+// https://github.com/alfpricot/tree-sitter-snowflake.
+// Carry a fix made here over to it, or say why not.
+
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 
 const tracked = new Set(execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0'));
+// Every tracked query file ships in each package, including those no binding
+// exports by name.
+const queries = [...tracked].filter((path) => /^queries\/[^/]+\.scm$/.test(path));
 const common = [
   'LICENSE',
   'README.md',
@@ -9,7 +16,7 @@ const common = [
   'src/scanner.c',
   'src/node-types.json',
   'src/tree_sitter/parser.h',
-  'queries/highlights.scm',
+  ...queries,
 ];
 
 function check(paths, required, prefix = '', generated = []) {

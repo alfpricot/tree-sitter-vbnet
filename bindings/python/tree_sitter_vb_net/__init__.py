@@ -16,19 +16,13 @@ def __getattr__(name):
     if name not in _QUERIES:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     # A missing query file is a packaging error, so it raises.
-    query = (files(__name__) / "queries" / _QUERIES[name]).read_text(encoding="utf-8")
+    query = (files(__package__) / "queries" / _QUERIES[name]).read_text(encoding="utf-8")
     globals()[name] = query
     return query
 
 
-__all__ = [
-    "language",
-    "HIGHLIGHTS_QUERY",
-    "LOCALS_QUERY",
-    "TAGS_QUERY",
-    "FOLDS_QUERY",
-]
+__all__ = ["language", *_QUERIES]
 
 
 def __dir__():
-    return sorted(set(globals()) | set(__all__))
+    return sorted({*globals(), *__all__})

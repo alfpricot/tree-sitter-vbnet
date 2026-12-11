@@ -1,24 +1,19 @@
 # tree-sitter-vbnet
 
-[![Verify](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml)
+[![Verify](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml) [![crates.io](https://img.shields.io/crates/v/tree-sitter-vbnet)](https://crates.io/crates/tree-sitter-vbnet) [![npm](https://img.shields.io/npm/v/tree-sitter-vbnet)](https://www.npmjs.com/package/tree-sitter-vbnet) [![PyPI](https://img.shields.io/pypi/v/tree-sitter-vb-net)](https://pypi.org/project/tree-sitter-vb-net/)
 
 A [tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for Visual Basic .NET (`.vb` files). It follows VB's line rules the way the compiler does: a line break ends a statement only where a statement can end, so implicit line continuation, blank lines, and comment lines anywhere in a block parse without special cases. Keywords match in any letter case and are reserved only where the language uses them, so `x.Select`, `Dim text As String`, and `formX = 1` are ordinary identifiers. A file the grammar cannot parse produces `ERROR` nodes, never a permissive best-effort tree.
 
 ## Installation
 
-Install from npm or crates.io:
-
 ```sh
+cargo add tree-sitter-vbnet tree-sitter
 npm install tree-sitter-vbnet tree-sitter
-cargo add tree-sitter-vbnet
+pip install tree-sitter-vb-net
+go get github.com/alfpricot/tree-sitter-vbnet@latest
 ```
 
-The Python and Go bindings are in this repository but not yet published to PyPI. Install the Python one from Git, and get the Go module with `go get`:
-
-```sh
-pip install "tree-sitter-vbnet[core] @ git+https://github.com/alfpricot/tree-sitter-vbnet"
-go get github.com/alfpricot/tree-sitter-vbnet@dev
-```
+The Python package is on [PyPI](https://pypi.org/project/tree-sitter-vb-net/) as `tree-sitter-vb-net` starting with the first release after 1.0.0, and it is imported as `tree_sitter_vb_net`; `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vb-net[core]"`), which adds a compatible one.
 
 The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`) is committed, so consumers build the C parser without the tree-sitter CLI. `src/scanner.c` must be compiled with it: it decides which line breaks end a statement and scans comments, line continuations, preprocessor lines, and interpolated-string text. The C symbol is `tree_sitter_vbnet`.
 
@@ -26,7 +21,7 @@ The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`)
 
 - Node.js 24 or newer for the Node binding (development uses the version in `.nvmrc`). The npm package carries prebuilt addons for Linux x64 (glibc) and Windows x64; other platforms, musl-based Linux included, compile it on install and need a C/C++ toolchain.
 - Rust 1.85 or newer, edition 2024, and a C compiler for the Rust crate.
-- Python 3.11 or newer, `tree-sitter` 0.25 or newer, and a C compiler for the Python binding.
+- Python 3.11 or newer and `tree-sitter` 0.25 or newer for the Python package. Wheels are published for Linux x64 (glibc and musl) and Windows x64; elsewhere pip builds the sdist and needs a C compiler.
 - Go 1.26 or newer with cgo for the Go binding.
 
 ## Usage
@@ -55,10 +50,10 @@ let tree = parser.parse("Class C\nEnd Class\n", None).unwrap();
 Or from Python:
 
 ```python
-import tree_sitter_vbnet
+import tree_sitter_vb_net
 from tree_sitter import Language, Parser
 
-parser = Parser(Language(tree_sitter_vbnet.language()))
+parser = Parser(Language(tree_sitter_vb_net.language()))
 tree = parser.parse(b"Class C\nEnd Class\n")
 ```
 

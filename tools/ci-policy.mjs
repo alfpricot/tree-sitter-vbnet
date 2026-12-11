@@ -6,14 +6,15 @@
 // Decides which Verify jobs a change needs, and whether the jobs that did not
 // run were meant to be skipped.
 //
-//   node tools/ci-policy.mjs changes   writes `build` and `windows` outputs
+//   node tools/ci-policy.mjs changes   writes `build`, `windows`, `python`, and
+//                                      `wheels` outputs
 //   node tools/ci-policy.mjs verify    checks the job results in JOB_RESULTS
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync, realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const BUILD_JOBS = new Set(['verify', 'node-binding']);
+const BUILD_JOBS = new Set(['verify', 'node-binding', 'python-binding']);
 
 // Only prose and repository metadata that nothing builds or tests can skip the
 // build jobs. LICENSE (package check), .editorconfig (formatter), and
@@ -35,6 +36,29 @@ export function needsWindowsBinding(files) {
     /^(?:bindings\/node\/|binding\.gyp$|package(?:-lock)?\.json$|src\/scanner\.c$|src\/tree_sitter\/|\.gitattributes$|\.nvmrc$|\.github\/workflows\/verify\.yml$)/.test(
       path,
     ),
+  );
+}
+
+// What the Python package compiles, ships, or tests against.
+export function needsPython(files) {
+  return files.some((path) =>
+    /^(?:bindings\/python\/|pyproject\.toml$|setup\.py$|src\/|queries\/|test\/fixtures\/winforms-form\.vb$|\.github\/workflows\/verify\.yml$)/.test(
+      path,
+    ),
+  );
+}
+
+// A wheel build takes minutes on two platforms, and a release cannot retry a
+// broken one under the same version, so it runs when the build itself changes
+// and on every promotion to main.
+export function needsWheels(files, base) {
+  return (
+    base === 'main' ||
+    files.some((path) =>
+      /^(?:pyproject\.toml|setup\.py|bindings\/python\/.*\.c|\.github\/workflows\/(?:verify|release)\.yml)$/.test(
+        path,
+      ),
+    )
   );
 }
 
@@ -61,13 +85,34 @@ export function canSkipEditedBuild(event, priorVerified) {
   return event.action === 'edited' && !event.changes?.base && priorVerified;
 }
 
-// Every event but a pull request, and any change of base branch, runs the whole
-// matrix.
+// Every event but a pull request runs the whole matrix except the wheel build,
+// which the pull request into main has already run. A change of base branch
+// also runs the whole matrix, and the wheel build too when the new base is
+// main, since the runs before the change did not plan it.
 export function plan(eventName, event, priorVerified, paths = changedPaths) {
-  if (eventName !== 'pull_request' || event.changes?.base) return { build: true, windows: true };
-  if (canSkipEditedBuild(event, priorVerified)) return { build: false, windows: false };
-  const files = paths(event.pull_request.base.sha, event.pull_request.head.sha);
-  return { build: !docsOnly(files), windows: needsWindowsBinding(files) };
+  if (eventName !== 'pull_request') {
+    return { build: true, windows: true, python: true, wheels: false };
+  }
+  if (event.changes?.base) {
+    return {
+      build: true,
+      windows: true,
+      python: true,
+      wheels: event.pull_request.base.ref === 'main',
+    };
+  }
+  if (canSkipEditedBuild(event, priorVerified)) {
+    return { build: false, windows: false, python: false, wheels: false };
+  }
+  const { base, head } = event.pull_request;
+  const files = paths(base.sha, head.sha);
+  const build = !docsOnly(files);
+  return {
+    build,
+    windows: needsWindowsBinding(files),
+    python: needsPython(files),
+    wheels: build && needsWheels(files, base.ref),
+  };
 }
 
 // A draft pull request skips the build jobs, so its aggregate fails rather
@@ -79,6 +124,10 @@ export function verifyResults(needs, eventName, draft = false) {
     let expected = 'success';
     if (job === 'pr-title' && eventName !== 'pull_request') expected = 'skipped';
     if (BUILD_JOBS.has(job) && needs.changes?.outputs?.build === 'false') expected = 'skipped';
+    if (job === 'python-binding' && needs.changes?.outputs?.python === 'false') {
+      expected = 'skipped';
+    }
+    if (job === 'python-wheels' && needs.changes?.outputs?.wheels !== 'true') expected = 'skipped';
     assert.equal(value.result, expected, `${job} must finish as ${expected}`);
   }
 }
@@ -86,10 +135,14 @@ export function verifyResults(needs, eventName, draft = false) {
 export function runCommand(command, env = process.env) {
   if (command === 'changes') {
     const event = JSON.parse(readFileSync(/** @type {string} */ (env.GITHUB_EVENT_PATH), 'utf8'));
-    const { build, windows } = plan(env.GITHUB_EVENT_NAME, event, env.PRIOR_VERIFIED === 'true');
+    const { build, windows, python, wheels } = plan(
+      env.GITHUB_EVENT_NAME,
+      event,
+      env.PRIOR_VERIFIED === 'true',
+    );
     appendFileSync(
       /** @type {string} */ (env.GITHUB_OUTPUT),
-      `build=${build}\nwindows=${windows}\n`,
+      `build=${build}\nwindows=${windows}\npython=${python}\nwheels=${wheels}\n`,
     );
   } else if (command === 'verify') {
     verifyResults(

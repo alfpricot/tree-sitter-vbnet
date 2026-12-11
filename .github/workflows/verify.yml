@@ -25,11 +25,17 @@
 #                      On a pull request, a changes job decides what the
 #                      change needs (tools/ci-policy.mjs): a docs-only change,
 #                      or a title or body edit of a head that already passed,
-#                      skips the grammar and Node binding jobs, and the Windows
+#                      skips the grammar and binding jobs, and the Windows
 #                      binding leg runs only for changes it can see
-#                      differently. The aggregate job accepts exactly those
-#                      skips. A draft pull request skips both build jobs, and
-#                      the aggregate fails it until it is marked ready.
+#                      differently. The Python binding job installs the
+#                      package from its sdist and runs only for changes the
+#                      package builds, ships, or tests against; the wheel job
+#                      builds and tests the release wheels on Linux and
+#                      Windows only when the Python build itself changes and
+#                      on every pull request into main. The aggregate job
+#                      accepts exactly those skips. A draft pull request skips
+#                      every build job, and the aggregate fails it until it is
+#                      marked ready.
 #
 #                      workflow_dispatch lets a maintainer run the checks by
 #                      hand on any branch.
@@ -63,6 +69,8 @@ jobs:
     outputs:
       build: ${{ steps.paths.outputs.build }}
       windows: ${{ steps.paths.outputs.windows }}
+      python: ${{ steps.paths.outputs.python }}
+      wheels: ${{ steps.paths.outputs.wheels }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -224,7 +232,7 @@ jobs:
       - name: Test the tooling scripts
         run: node --test tools/*.test.mjs
 
-      - name: Check Cargo.toml, package.json, and tree-sitter.json agree
+      - name: Check Cargo.toml, package.json, tree-sitter.json, and pyproject.toml agree
         # gala refuses to plan a release when they disagree; failing here
         # catches the drift on the pull request instead of on main.
         run: node tools/release-policy.mjs versions
@@ -251,30 +259,6 @@ jobs:
 
       - name: Cargo build & test
         run: cargo test
-
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          # The declared floor (requires-python) and the newest release.
-          python-version: |
-            3.11
-            3.15
-
-      - name: Test the Python binding
-        # Built from a copy: the build writes into `build/`, which would end up
-        # beside the checkout's own files.
-        run: |
-          set -euo pipefail
-          copy="$RUNNER_TEMP/python-binding"
-          mkdir "$copy"
-          git archive HEAD | tar -x -C "$copy"
-          cd "$copy"
-          for python in python3.11 python3.15; do
-            rm -rf build .venv
-            "$python" -m venv .venv
-            .venv/bin/pip install --disable-pip-version-check --quiet ".[core]" "pytest~=9.2.0"
-            .venv/bin/python -m pytest bindings/python/tests
-          done
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -329,6 +313,63 @@ jobs:
 
       - name: Run the Node binding tests
         run: npm test
+
+  python-binding:
+    name: Python binding build/test (${{ matrix.python }})
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.build == 'true' && needs.changes.outputs.python == 'true'
+    # The newest release, plus the declared floor (requires-python) when the
+    # wheel job, which builds and tests cp311, is not running.
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.changes.outputs.wheels == 'true' && '["3.15"]' || '["3.11", "3.15"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+
+      # Installing from the sdist shows the published archive carries every
+      # file the extension compiles from.
+      - name: Build the source distribution and install it
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --quiet build
+          python -m build --sdist --outdir "$RUNNER_TEMP/dist"
+          python -m pip install --disable-pip-version-check --quiet "$RUNNER_TEMP"/dist/*.tar.gz 'tree-sitter~=0.25' pytest
+
+      - name: Run the Python binding tests
+        run: python -m pytest bindings/python/tests
+
+  # The same build release.yml runs, before there is a tag to spend on it.
+  python-wheels:
+    name: Python wheels (${{ matrix.os }})
+    needs: changes
+    if: github.event.pull_request.draft != true && needs.changes.outputs.wheels == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Build and test the wheels
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        env:
+          CIBW_ARCHS: auto64
 
   workflow-meta:
     name: Workflow and YAML checks
@@ -392,7 +433,7 @@ jobs:
     # A dispatched run must report as `Verify` too: it is how a
     # GITHUB_TOKEN-pushed release or sync branch satisfies the required check.
     name: ${{ github.event_name == 'push' && 'Verify (push)' || 'Verify' }}
-    needs: [changes, verify, node-binding, secret-scanning, pr-title, workflow-meta]
+    needs: [changes, verify, node-binding, python-binding, python-wheels, secret-scanning, pr-title, workflow-meta]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
