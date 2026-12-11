@@ -1,21 +1,28 @@
 [build-system]
 build-backend = "setuptools.build_meta"
-requires = ["setuptools>=84.2.1", "wheel"]
+requires = ["setuptools>=84.2.1"]
 
 [project]
 authors = [{ name = "M. Reifschneider" }]
 classifiers = [
   "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Topic :: Software Development :: Compilers",
   "Topic :: Text Processing :: Linguistic",
   "Typing :: Typed",
 ]
 description = "Tree-sitter grammar for Visual Basic .NET"
 keywords = ["incremental", "parsing", "tree-sitter", "vbnet", "visual-basic"]
-license.text = "MIT"
+license = "MIT"
 name = "tree-sitter-vbnet"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.11"
 version = "1.0.0"
 
 [project.urls]

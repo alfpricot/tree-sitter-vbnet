@@ -38,7 +38,7 @@ name: Verify
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, edited, ready_for_review]
+    types: [opened, synchronize, reopened, edited, ready_for_review, converted_to_draft]
   push:
     branches: [dev, main]
   workflow_dispatch:
@@ -177,7 +177,7 @@ jobs:
   verify:
     name: Grammar, fixtures, Rust build/test
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: github.event.pull_request.draft != true && needs.changes.outputs.build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -295,7 +295,7 @@ jobs:
   node-binding:
     name: Node binding build/test
     needs: changes
-    if: needs.changes.outputs.build == 'true'
+    if: github.event.pull_request.draft != true && needs.changes.outputs.build == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -395,4 +395,5 @@ jobs:
       - name: Require every job to succeed or be a planned skip
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
+          IS_DRAFT: ${{ github.event.pull_request.draft || false }}
         run: node tools/ci-policy.mjs verify
