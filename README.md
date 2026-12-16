@@ -13,7 +13,7 @@ pip install tree-sitter-vbnet-modern
 go get github.com/alfpricot/tree-sitter-vbnet@latest
 ```
 
-The Python package is published to PyPI as `tree-sitter-vbnet-modern` and imported as `tree_sitter_vbnet_modern`. No release has uploaded it yet, so `pip install` finds it only after the first release that publishes to PyPI. `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vbnet-modern[core]"`), which adds a compatible one.
+The Python package is published to PyPI as `tree-sitter-vbnet-modern` and imported as `tree_sitter_vbnet_modern`. `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vbnet-modern[core]"`), which adds a compatible one.
 
 The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`) is committed, so consumers build the C parser without the tree-sitter CLI. `src/scanner.c` must be compiled with it: it decides which line breaks end a statement and scans comments, line continuations, preprocessor lines, and interpolated-string text. The C symbol is `tree_sitter_vbnet`.
 
