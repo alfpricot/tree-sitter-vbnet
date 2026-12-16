@@ -236,7 +236,7 @@ jobs:
     needs: [verify, prebuild, python-dist]
     # PyPI and the other registries publish together: a version on one of them
     # cannot be replaced, so none may publish while another is blocked.
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || needs.python-dist.result != 'failure') }}
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || contains(fromJSON('["success","skipped"]'), needs.python-dist.result)) }}
     environment: publish
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -285,7 +285,7 @@ jobs:
     needs: [verify, prebuild, python-dist]
     # PyPI and the other registries publish together: a version on one of them
     # cannot be replaced, so none may publish while another is blocked.
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || needs.python-dist.result != 'failure') }}
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || contains(fromJSON('["success","skipped"]'), needs.python-dist.result)) }}
     # Every prebuild leg must succeed: a published version cannot be replaced,
     # so a rerun could never add the missing binaries to it.
     environment: publish
@@ -349,7 +349,7 @@ jobs:
     needs: [verify, prebuild, python-dist]
     # PyPI and the other registries publish together: a version on one of them
     # cannot be replaced, so none may publish while another is blocked.
-    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || needs.python-dist.result != 'failure') }}
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.prebuild.result == 'success' && (vars.PUBLISH_PYPI != 'true' || contains(fromJSON('["success","skipped"]'), needs.python-dist.result)) }}
     # Every prebuild leg must succeed: a published version cannot be replaced,
     # so a rerun could never add the missing binaries to it.
     runs-on: ubuntu-latest
