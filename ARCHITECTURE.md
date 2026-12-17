@@ -117,7 +117,7 @@ The workflow then dispatches the `Release` workflow ([.github/workflows/release.
 - publishes the Python distributions to PyPI while the `PUBLISH_PYPI` repository variable is `true`;
 - creates the GitHub Release with the WASM build and `test/node-kinds.txt` attached, plus a parse-rate report when a `Parse rate` run has measured code the release contains.
 
-The crate and npm publishes wait for the Python build, and while `PUBLISH_PYPI` is `true` they don't run if it failed. The GitHub Release does not wait for PyPI.
+The crate and npm publishes wait for the Python build, and while `PUBLISH_PYPI` is `true` they don't run unless it succeeded or the tag has no Python build. The GitHub Release does not wait for PyPI.
 
 The `Cleanup stale caches` workflow ([.github/workflows/cache-cleanup.yml](.github/workflows/cache-cleanup.yml)) runs daily and on demand, and deletes Actions caches belonging to closed pull requests and deleted branches. Nothing is deployed.
 

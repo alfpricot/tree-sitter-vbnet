@@ -1,6 +1,6 @@
 # tree-sitter-vbnet
 
-[![Verify](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml/badge.svg?branch=dev)](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml) [![crates.io](https://img.shields.io/crates/v/tree-sitter-vbnet)](https://crates.io/crates/tree-sitter-vbnet) [![npm](https://img.shields.io/npm/v/tree-sitter-vbnet)](https://www.npmjs.com/package/tree-sitter-vbnet)
+[![Verify](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml/badge.svg?branch=dev)](https://github.com/alfpricot/tree-sitter-vbnet/actions/workflows/verify.yml) [![crates.io](https://img.shields.io/crates/v/tree-sitter-vbnet)](https://crates.io/crates/tree-sitter-vbnet) [![npm](https://img.shields.io/npm/v/tree-sitter-vbnet)](https://www.npmjs.com/package/tree-sitter-vbnet) [![PyPI](https://img.shields.io/pypi/v/tree-sitter-vbnet-modern)](https://pypi.org/project/tree-sitter-vbnet-modern/)
 
 A [tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for Visual Basic .NET (`.vb` files). It follows VB's line rules the way the compiler does: a line break ends a statement only where a statement can end, so implicit line continuation, blank lines, and comment lines anywhere in a block parse without special cases. Keywords match in any letter case and are reserved only where the language uses them, so `x.Select`, `Dim text As String`, and `formX = 1` are ordinary identifiers. A file the grammar cannot parse produces `ERROR` nodes, never a permissive best-effort tree.
 
@@ -13,7 +13,7 @@ pip install tree-sitter-vbnet-modern
 go get github.com/alfpricot/tree-sitter-vbnet@latest
 ```
 
-The Python package is published to PyPI as `tree-sitter-vbnet-modern` and imported as `tree_sitter_vbnet_modern`. No release has uploaded it yet, so `pip install` finds it only after the first release that publishes to PyPI. `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vbnet-modern[core]"`), which adds a compatible one.
+The Python package is published to PyPI as `tree-sitter-vbnet-modern` and imported as `tree_sitter_vbnet_modern`. `tree-sitter-vbnet` on PyPI is an unrelated project. Install `tree-sitter` beside it, or use the `core` extra (`pip install "tree-sitter-vbnet-modern[core]"`), which adds a compatible one.
 
 The generated parser (`src/parser.c`, `src/grammar.json`, `src/node-types.json`) is committed, so consumers build the C parser without the tree-sitter CLI. `src/scanner.c` must be compiled with it: it decides which line breaks end a statement and scans comments, line continuations, preprocessor lines, and interpolated-string text. The C symbol is `tree_sitter_vbnet`.
 
